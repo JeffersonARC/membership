@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<section class="box">
+  <h3>{{ title }}</h3>
+  <p>{{ message }}</p>
+  <p><a class="btn" href="{{ url_for('application_form') }}">Return to the application</a></p>
+</section>
+{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Simulated PayPal Checkout{% endblock %}
+{% block heading %}SIMULATED PAYPAL CHECKOUT{% endblock %}
+{% block content %}
+<section class="box">
+  <p>This page stands in for PayPal when <code>PAYPAL_ENV=mock</code>.</p>
+  <table class="quote-table">
+    {% for i in q['items'] %}<tr><td>{{ i.description }}</td><td class="amt">${{ i.total }}</td></tr>{% endfor %}
+    <tfoot><tr><th>Total</th><th class="amt">${{ q.total }}</th></tr></tfoot>
+  </table>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('paypal_return', token=order_id) }}">Pay Now</a>
+    <a class="btn secondary" href="{{ url_for('paypal_cancel', token=order_id) }}">Cancel and return to JARC</a>
+  </div>
+</section>
+{% endblock %}

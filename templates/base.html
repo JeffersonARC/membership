@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}JARC Membership Application{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <main class="sheet">
+    <header class="masthead">
+      <img src="{{ url_for('static', filename='jarc_logo.png') }}" alt="Jefferson Amateur Radio Club logo" class="logo">
+      <div class="titles">
+        <h1>Jefferson Amateur Radio Club</h1>
+        <h2>{% block heading %}MEMBERSHIP APPLICATION{% endblock %}</h2>
+        <h3><a href="https://www.w5gad.org">WWW.W5GAD.ORG</a></h3>
+      </div>
+    </header>
+    {% if paypal_env == 'mock' %}<p class="banner no-print">TEST MODE: PayPal is simulated (PAYPAL_ENV=mock). No money is charged.</p>{% endif %}
+    {% with msgs = get_flashed_messages(with_categories=true) %}
+      {% for cat, m in msgs %}<p class="flash {{ cat }} no-print">{{ m }}</p>{% endfor %}
+    {% endwith %}
+    {% block content %}{% endblock %}
+  </main>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

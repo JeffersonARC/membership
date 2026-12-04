@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}JARC Membership - Payment Summary{% endblock %}
+{% block heading %}MEMBERSHIP APPLICATION &amp; DUES RECEIPT{% endblock %}
+{% macro yn(v) %}{{ v if v else '—' }}{% endmacro %}
+{% block content %}
+<p class="thanks">Thank you, {{ r.first_name }}. Your {{ r.application_type|lower }} membership application and dues payment have been received.</p>
+
+<div class="no-print actions">
+  <button type="button" class="btn" onclick="window.print()">Print this page</button>
+  <a class="btn secondary" href="{{ url_for('application_form') }}">Start another application</a>
+</div>
+
+<section class="box email-box">
+  <h3>E-mail Address</h3>
+  {% if r.application_type == 'Renewal' and email_on_file %}
+    <p class="small">E-mail on file in the current member list: <strong>{{ email_on_file }}</strong></p>
+  {% endif %}
+  <form method="post" class="email-form">
+    <label for="email">Club e-mail address for this membership:</label>
+    <input id="email" name="email" type="email" value="{{ r.email }}" required>
+    <button type="submit" class="btn secondary no-print">Update e-mail</button>
+  </form>
+  <p class="print-only">E-mail: <strong>{{ r.email }}</strong></p>
+</section>
+
+<section class="box">
+  <h3>Payment</h3>
+  <table class="kv">
+    <tr><th>Reference</th><td>{{ r.reference }}</td></tr>
+    {% for k, v in r.items() if k.startswith('dues_item_') %}<tr><th>{{ 'Paid for' if loop.first else '' }}</th><td>{{ v }}</td></tr>{% endfor %}
+    <tr><th>Total paid</th><td><strong>${{ r.paypal_amount or r.dues_total }} {{ r.paypal_currency }}</strong></td></tr>
+    <tr><th>PayPal transaction ID</th><td>{{ r.paypal_capture_id }}</td></tr>
+    <tr><th>PayPal order ID</th><td>{{ r.paypal_order_id }}</td></tr>
+    <tr><th>Status</th><td>{{ r.paypal_capture_status }}</td></tr>
+    {% if r.paypal_payer_email %}<tr><th>PayPal account</th><td>{{ r.paypal_payer_name }} &lt;{{ r.paypal_payer_email }}&gt;</td></tr>{% endif %}
+    <tr><th>Paid on</th><td>{{ r.paypal_capture_time or r.submitted_at }}</td></tr>
+  </table>
+</section>
+
+<section class="box">
+  <h3>Application</h3>
+  <table class="kv two">
+    <tr><th>Membership</th><td>{{ r.application_type }} &ndash; {{ r.membership_class }}{% if r.family_members and r.family_members != '0' %} + {{ r.family_members }} family member(s){% endif %}</td>
+        <th>Station call sign</th><td>{{ yn(r.callsign) }}</td></tr>
+    <tr><th>Name</th><td>{{ r.first_name }} {{ r.middle_initial }} {{ r.last_name }} {{ r.suffix }}</td>
+        <th>License class</th><td>{{ yn(r.license_class) }}</td></tr>
+    <tr><th>Mailing address</th><td>{{ r.address }}<br>{{ r.city }}, {{ r.state }} {{ r.zip }}</td>
+        <th>Occupation</th><td>{{ yn(r.occupation) }}</td></tr>
+    <tr><th>Cell phone</th><td>{{ yn(r.cell_phone) }}</td><th>Home phone</th><td>{{ yn(r.home_phone) }}</td></tr>
+    <tr><th>Birthday</th><td>{{ yn(r.birthday) }}</td><th>Spouse name</th><td>{{ yn(r.spouse_name) }}</td></tr>
+    <tr><th>ARRL member?</th><td>{{ yn(r.arrl_member) }}</td><th>NAL from FCC?</th><td>{{ yn(r.nal_issued) }}</td></tr>
+    <tr><th>Share contact info</th><td>{{ 'No - do not share' if r.do_not_share_contact == 'Yes' else 'Yes' }}</td>
+        <th>Family members</th><td>{{ (r.family_member_names or '—')|replace('\n', ', ') }}</td></tr>
+    <tr><th>Interests</th><td colspan="3">{{ interest_labels|join(', ') or '—' }}{% if r.interest_other_text %} ({{ r.interest_other_text }}){% endif %}</td></tr>
+    <tr><th>Agreed to Bylaws</th><td>{{ yn(r.agree_bylaws) }}</td><th>Signed</th><td>{{ r.signature }} &ndash; {{ r.date_signed }}</td></tr>
+  </table>
+</section>
+
+{% include "_office_use.html" %}
+<p class="footnotes">JARC Membership Application Revision 231026 &middot; Submitted online {{ r.submitted_at }}</p>
+{% endblock %}

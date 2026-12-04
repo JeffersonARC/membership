@@ -1,0 +1,243 @@
+{% extends "base.html" %}
+{% macro val(name) %}{{ data.get(name, '') }}{% endmacro %}
+{% macro checked(name, value='Yes') %}{% if data.get(name) == value %}checked{% endif %}{% endmacro %}
+{% block content %}
+<form id="appform" method="post" action="{{ url_for('checkout') }}" novalidate>
+
+  <!-- Call sign first: used to look up current members -->
+  <section class="lookup">
+    <label for="callsign" class="lookup-label">STATION CALL SIGN <span class="hint">(enter first, if you have one; Associate members may leave blank)</span></label>
+    <div class="lookup-row">
+      <input id="callsign" name="callsign" value="{{ val('callsign') }}" autocomplete="off" maxlength="12" autofocus placeholder="e.g. W5GAD">
+      <button type="button" id="lookupBtn" class="btn secondary">Look up</button>
+      <span id="lookupMsg" class="lookup-msg" role="status"></span>
+    </div>
+  </section>
+
+  <div class="apptype">
+    <label>New Membership <input type="radio" name="application_type" value="New" {{ checked('application_type','New') }}></label>
+    <label>Renewal Membership <input type="radio" name="application_type" value="Renewal" {{ checked('application_type','Renewal') }}></label>
+    <span class="print-legibly">PLEASE PRINT <u>LEGIBLY</u>!</span>
+  </div>
+
+  {% if errors %}
+  <div id="errors" class="errors" role="alert">
+    <strong>Please correct the following:</strong>
+    <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+
+  <!-- Main information grid, laid out like the paper form -->
+  <div class="grid">
+    <div class="cell c-first"><label for="first_name">FIRST NAME</label><input id="first_name" name="first_name" value="{{ val('first_name') }}" required></div>
+    <div class="cell c-mi"><label for="middle_initial">M.I.</label><input id="middle_initial" name="middle_initial" value="{{ val('middle_initial') }}" maxlength="1"></div>
+    <div class="cell c-last"><label for="last_name">LAST NAME</label><input id="last_name" name="last_name" value="{{ val('last_name') }}" required></div>
+    <div class="cell c-suffix"><label for="suffix">SUFFIX</label><input id="suffix" name="suffix" value="{{ val('suffix') }}" maxlength="6"></div>
+    <div class="cell c-call"><label>STATION CALL SIGN</label><output id="callEcho" class="echo">{{ val('callsign') }}</output></div>
+    <div class="cell c-lic"><label for="license_class">OPERATOR LICENSE CLASS</label>
+      <select id="license_class" name="license_class">
+        <option value=""></option>
+        {% for c in license_classes %}<option {% if data.get('license_class') == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select></div>
+
+    <div class="cell c-addr"><label for="address">MAILING ADDRESS (Number and Street or P.O. Box)</label><input id="address" name="address" value="{{ val('address') }}" required></div>
+    <div class="cell c-occ"><label for="occupation">OCCUPATION</label><input id="occupation" name="occupation" value="{{ val('occupation') }}"></div>
+    <div class="cell c-arrl"><label>ARRL MEMBER?</label>
+      <div class="yn"><label>Yes <input type="radio" name="arrl_member" value="Yes" {{ checked('arrl_member','Yes') }}></label>
+      <label>No <input type="radio" name="arrl_member" value="No" {{ checked('arrl_member','No') }}></label></div></div>
+
+    <div class="cell c-city"><label for="city">CITY</label><input id="city" name="city" value="{{ val('city') }}" required></div>
+    <div class="cell c-state"><label for="state">STATE CODE</label><input id="state" name="state" value="{{ val('state') }}" maxlength="2" required></div>
+    <div class="cell c-zip"><label for="zip">ZIP CODE</label><input id="zip" name="zip" value="{{ val('zip') }}" maxlength="10" inputmode="numeric" required></div>
+    <div class="cell c-bday"><label for="birthday">BIRTHDAY (Month/Day)</label><input id="birthday" name="birthday" value="{{ val('birthday') }}" placeholder="MM/DD" maxlength="5"></div>
+    <div class="cell c-spouse"><label for="spouse_name">SPOUSE NAME</label><input id="spouse_name" name="spouse_name" value="{{ val('spouse_name') }}"></div>
+
+    <div class="cell c-cell"><label for="cell_phone">CELL PHONE NUMBER</label><input id="cell_phone" name="cell_phone" type="tel" value="{{ val('cell_phone') }}" required></div>
+    <div class="cell c-home"><label for="home_phone">HOME PHONE NUMBER</label><input id="home_phone" name="home_phone" type="tel" value="{{ val('home_phone') }}"></div>
+    <div class="cell c-email"><label for="email">E-MAIL ADDRESS</label><input id="email" name="email" type="email" value="{{ val('email') }}" required></div>
+  </div>
+
+  <div class="box questions">
+    <p>Have you ever been issued a Notice of Apparent Liability (NAL) from the FCC?
+      <label>Yes <input type="radio" name="nal_issued" value="Yes" {{ checked('nal_issued','Yes') }}></label>
+      <label>No <input type="radio" name="nal_issued" value="No" {{ checked('nal_issued','No') }}></label></p>
+    <p><label>If you <strong>do not</strong> want to share your contact information with other members of the club, check mark this box.
+      <input type="checkbox" name="do_not_share_contact" value="Yes" {{ checked('do_not_share_contact') }}></label></p>
+  </div>
+
+  <div class="membership">
+    <span class="md-label">Membership Desired:</span>
+    <label>Full ($36) <input type="radio" name="membership_class" value="Full" {{ checked('membership_class','Full') }}></label>
+    <label class="family">Family<sup>1</sup> ($18 each)
+      <input type="number" id="family_members" name="family_members" min="0" max="{{ max_family }}" value="{{ data.get('family_members') or 0 }}" aria-label="Number of family members">
+    </label>
+    <label>Student ($18) <input type="radio" name="membership_class" value="Student" {{ checked('membership_class','Student') }}></label>
+    <label>Associate<sup>2</sup> ($36) <input type="radio" name="membership_class" value="Associate" {{ checked('membership_class','Associate') }}></label>
+  </div>
+  <div id="familyNamesRow" class="family-names" {% if not (data.get('family_members') and data.get('family_members') != '0') %}hidden{% endif %}>
+    <label for="family_member_names">Family members living in the same household (name and call sign, one per line):</label>
+    <textarea id="family_member_names" name="family_member_names" rows="2">{{ val('family_member_names') }}</textarea>
+  </div>
+
+  <h4 class="interest-head">Select your interest from the following Amateur Radio activities:</h4>
+  <div class="interests">
+    {% for key, label in interests %}
+      {% if key == 'interest_other' %}
+      <label class="other"><input type="checkbox" name="{{ key }}" value="Yes" {{ checked(key) }}> Other:
+        <input type="text" name="interest_other_text" value="{{ val('interest_other_text') }}" aria-label="Other interest"></label>
+      {% else %}
+      <label><input type="checkbox" name="{{ key }}" value="Yes" {{ checked(key) }}> {{ label }}</label>
+      {% endif %}
+    {% endfor %}
+  </div>
+
+  <p class="bylaws"><strong>By signing this application, you agree to accept the JARC Bylaws and Code of Conduct that are published
+    on the club's Website at <a href="https://www.w5gad.org/Policies%20and%20Procedures/" target="_blank" rel="noopener">https://www.w5gad.org/Policies and Procedures/</a></strong></p>
+
+  <div class="box signature">
+    <label class="agree"><input type="checkbox" name="agree_bylaws" value="Yes" {{ checked('agree_bylaws') }}> I agree to accept the JARC Bylaws and Code of Conduct.</label>
+    <div class="sigrow">
+      <label for="signature">Signature of Applicant: <span class="hint">(type your full name)</span></label>
+      <div class="sigline"><span class="x">X</span><input id="signature" name="signature" value="{{ val('signature') }}" required></div>
+      <div class="datesigned">Date Signed: <strong>{{ today_str }}</strong></div>
+    </div>
+  </div>
+
+  <!-- Dues calculation and PayPal -->
+  <section class="dues" aria-live="polite">
+    <h3>Dues Payment</h3>
+    <div id="quote" class="quote"><p class="muted">Select New or Renewal and a membership class to calculate your dues.</p></div>
+    <button type="submit" id="payBtn" class="paypal-btn" disabled>
+      Pay with <span class="pp1">Pay</span><span class="pp2">Pal</span>
+    </button>
+    <p class="muted small">You will be taken to PayPal to log in and approve the amount shown, then returned here for a printable summary.</p>
+  </section>
+
+  <div class="paper-options">
+    <p><strong>Payment Option One:</strong> Make a check payable to <strong>Jefferson Amateur Radio Club, Inc.</strong> and mail with application to:</p>
+    <address><strong>Jefferson Amateur Radio Club<br>P.O. Box 73665<br>Metairie, LA 70033-3665</strong></address>
+    <p><strong>Payment Option Two:</strong> Bring application with check to the next clubhouse meeting at the Wally Pontiff Jr. Playground.</p>
+  </div>
+
+  {% include "_office_use.html" %}
+
+  <p class="footnotes">(1) Family Membership is Full membership plus $18 for each additional family member living in the same household up to a maximum of $72. Attach a
+    separate application for each family member. (2) Associate Membership is a non-licensed radio operator member and shall have all club privileges,
+    except the right to vote or hold office.</p>
+
+  <div class="form-foot">
+    <button type="reset" class="btn reset" id="resetBtn">Reset Form</button>
+    <div class="rev">JARC Membership Application<br>Revision 231026</div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const form = document.getElementById('appform');
+  const call = document.getElementById('callsign');
+  const msg = document.getElementById('lookupMsg');
+  const quoteBox = document.getElementById('quote');
+  const payBtn = document.getElementById('payBtn');
+  const famInput = document.getElementById('family_members');
+  const famRow = document.getElementById('familyNamesRow');
+  const lic = document.getElementById('license_class');
+  let lastLookup = null;
+
+  const fmt = v => '$' + Number(v).toFixed(2);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+  function setField(name, value) {
+    const els = form.querySelectorAll(`[name="${name}"]`);
+    if (!els.length) return;
+    els.forEach(el => {
+      if (el.type === 'radio') el.checked = (el.value.toLowerCase() === String(value).toLowerCase());
+      else if (el.type === 'checkbox') el.checked = /^(yes|y|true|1|x)$/i.test(value);
+      else if (el.tagName === 'SELECT') {
+        const opt = [...el.options].find(o => o.value.toLowerCase() === String(value).toLowerCase());
+        if (opt) el.value = opt.value;
+      } else el.value = value;
+    });
+  }
+
+  async function lookup() {
+    const cs = call.value.trim().toUpperCase();
+    call.value = cs;
+    document.getElementById('callEcho').textContent = cs;
+    if (!cs || cs === lastLookup) return;
+    lastLookup = cs;
+    msg.textContent = 'Looking up ' + cs + '...';
+    msg.className = 'lookup-msg';
+    try {
+      const r = await fetch('{{ url_for("api_lookup") }}?callsign=' + encodeURIComponent(cs));
+      const j = await r.json();
+      if (j.found) {
+        Object.entries(j.member).forEach(([k, v]) => { if (k !== 'callsign') setField(k, v); });
+        setField('application_type', 'Renewal');
+        msg.textContent = cs + ' is a current member. Your information has been filled in; please review and update anything that has changed.';
+        msg.className = 'lookup-msg ok';
+      } else {
+        msg.textContent = cs + ' was not found in the current member list. Please complete the application as a new member.';
+        msg.className = 'lookup-msg warn';
+        if (!form.querySelector('[name=application_type]:checked')) setField('application_type', 'New');
+      }
+    } catch (e) {
+      msg.textContent = 'Lookup failed; please fill in the form manually.';
+      msg.className = 'lookup-msg warn';
+    }
+    syncFamily(); quote();
+  }
+
+  function syncFamily() {
+    famRow.hidden = !(parseInt(famInput.value || '0', 10) > 0);
+    const assoc = form.querySelector('[name=membership_class]:checked')?.value === 'Associate';
+    call.placeholder = assoc ? 'optional for Associate' : 'e.g. W5GAD';
+    lic.required = !assoc;
+  }
+
+  let qTimer;
+  function quote() {
+    clearTimeout(qTimer);
+    qTimer = setTimeout(async () => {
+      const body = {
+        application_type: form.querySelector('[name=application_type]:checked')?.value || '',
+        membership_class: form.querySelector('[name=membership_class]:checked')?.value || '',
+        family_members: famInput.value || 0,
+      };
+      const r = await fetch('{{ url_for("api_quote") }}', {method: 'POST',
+        headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+      const q = await r.json();
+      if (!q.ok) {
+        quoteBox.innerHTML = '<p class="muted">' + esc(q.error) + '</p>';
+        payBtn.disabled = true; return;
+      }
+      const rows = q.items.map(i => `<tr><td>${esc(i.description)}</td><td class="amt">${fmt(i.total)}</td></tr>`).join('');
+      const note = q.application_type === 'New'
+        ? `New memberships are pro-rated: the full-year amount &divide; 12 &times; ${q.months} remaining full month${q.months === 1 ? '' : 's'} in ${q.as_of.slice(0,4)}.`
+        : 'Renewals are charged the full-year amount regardless of the date.';
+      quoteBox.innerHTML = `<p>You are paying for:</p>
+        <table class="quote-table"><tbody>${rows}</tbody>
+        <tfoot><tr><th>Total due</th><th class="amt">${fmt(q.total)}</th></tr></tfoot></table>
+        <p class="muted small">${note}</p>`;
+      payBtn.disabled = false;
+      payBtn.querySelector('.amt-label')?.remove();
+      payBtn.insertAdjacentHTML('beforeend', `<span class="amt-label"> &ndash; ${fmt(q.total)}</span>`);
+    }, 150);
+  }
+
+  call.addEventListener('change', lookup);
+  call.addEventListener('blur', lookup);
+  call.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); lookup(); } });
+  document.getElementById('lookupBtn').addEventListener('click', () => { lastLookup = null; lookup(); });
+  form.addEventListener('change', e => { if (e.target !== call) { syncFamily(); quote(); } });
+  famInput.addEventListener('input', () => { syncFamily(); quote(); });
+  document.getElementById('resetBtn').addEventListener('click', () => {
+    setTimeout(() => { lastLookup = null; msg.textContent = ''; document.getElementById('callEcho').textContent = ''; syncFamily(); quote(); }, 0);
+  });
+  form.addEventListener('submit', () => { payBtn.disabled = true; payBtn.textContent = 'Connecting to PayPal...'; });
+
+  syncFamily(); quote();
+})();
+</script>
+{% endblock %}
