@@ -21,6 +21,22 @@ from dues import MAX_FAMILY_MEMBERS, DuesError, calculate_dues, money
 from paypal import PayPalClient, PayPalError
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def load_dotenv(path: Path) -> None:
+    """Load KEY=VALUE lines from a .env file (no extra package needed).
+    Real environment variables take precedence over the file."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+load_dotenv(BASE_DIR / ".env")
 MEMBERS_CSV = Path(os.environ.get("MEMBERS_CSV", BASE_DIR / "current_members.csv"))
 MEMBERS_DIR = Path(os.environ.get("MEMBERS_DIR", BASE_DIR / "members"))
 PENDING_DIR = Path(os.environ.get("PENDING_DIR", BASE_DIR / "pending"))

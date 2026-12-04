@@ -16,16 +16,24 @@ Flask app for the Jefferson Amateur Radio Club membership application (New or Re
 
 ## Run locally (simulated PayPal, no account needed)
 
+Windows (PowerShell or Command Prompt):
+
 ```
+cd C:\Users\Ham\Documents\GitHub\membership
 python -m venv .venv
-.venv\Scripts\activate          # Windows   (Linux: source .venv/bin/activate)
+.venv\Scripts\activate
 pip install -r requirements.txt
-set PAYPAL_ENV=mock             # Linux: export PAYPAL_ENV=mock
-flask --app app run --debug
+python -m flask --app app run --debug
 ```
 
+Or just double-click `run_local.bat` after installing the requirements.
+
+Settings are read from a `.env` file next to `app.py` (copy `.env.example` to `.env`).
+If `PAYPAL_ENV` is not set and there are no PayPal credentials, the app starts in simulated (mock) mode.
+To set a variable for one session instead: PowerShell `$env:PAYPAL_ENV = "mock"`; Command Prompt `set PAYPAL_ENV=mock`.
+
 Open http://127.0.0.1:5000 and try call sign `W5XYZ` or `KI5ABC` from the sample member list.
-To test pro-rating on a different date, set `DUES_TODAY=2026-07-15`.
+To test pro-rating on a different date, add `DUES_TODAY=2026-07-15` to `.env`.
 
 ## Environment variables
 

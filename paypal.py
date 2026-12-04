@@ -37,9 +37,21 @@ class PayPalClient:
 
     @classmethod
     def from_env(cls) -> "PayPalClient":
-        return cls(os.environ.get("PAYPAL_ENV", "sandbox").lower(),
-                   os.environ.get("PAYPAL_CLIENT_ID", ""),
-                   os.environ.get("PAYPAL_CLIENT_SECRET", ""))
+        """Build from environment variables.
+
+        If PAYPAL_ENV is not set and no PayPal credentials are present, fall back
+        to "mock" mode (with a warning) so the app still starts for local testing.
+        If PAYPAL_ENV is explicitly sandbox/live, credentials are required.
+        """
+        client_id = os.environ.get("PAYPAL_CLIENT_ID", "").strip()
+        secret = os.environ.get("PAYPAL_CLIENT_SECRET", "").strip()
+        env = os.environ.get("PAYPAL_ENV", "").strip().lower()
+        if not env:
+            env = "sandbox" if (client_id and secret) else "mock"
+            if env == "mock":
+                print("WARNING: PAYPAL_ENV not set and no PayPal credentials found - "
+                      "running with SIMULATED PayPal (mock mode).")
+        return cls(env, client_id, secret)
 
     # ------------------------------------------------------------------ helpers
     @property
