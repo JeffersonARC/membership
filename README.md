@@ -1,3 +1,13 @@
+# Running MOCK version on fly.io
+fly auth login
+fly apps create jarc-membership
+fly volumes create jarc_member_data --region iad --size 1 -a jarc-membership
+
+$key = [Convert]::ToBase64String((1..32 | ForEach-Object { Get-Random -Maximum 256 }) -as [byte[]])
+fly secrets set --stage -a jarc-membership "SECRET_KEY=$key"
+
+fly deploy --ha=false -a jarc-membership
+
 # JARC Online Membership Application
 
 Flask app for the Jefferson Amateur Radio Club membership application (New or Renewal) with PayPal dues payment.
@@ -70,6 +80,4 @@ original is kept in `email_on_application`.
 
 ## Deploying on Fly.io
 
-Run with `gunicorn -w 2 -b 0.0.0.0:8080 app:app`, mount a volume and point `MEMBERS_DIR`, `PENDING_DIR`
-and `MEMBERS_CSV` at it, and set the PayPal credentials and `SECRET_KEY` with `fly secrets set`.
-`ProxyFix` is enabled so PayPal return URLs use https.
+See `FLY_DEPLOY.md` for step-by-step Windows/PowerShell instructions and the helper scripts `fly_setup.ps1`, `fly_upload_members.ps1` and `fly_download_members.ps1`.

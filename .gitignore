@@ -2,3 +2,4 @@ __pycache__/
 pending/
 members/*.csv
 .env
+downloads/

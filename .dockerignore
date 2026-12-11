@@ -1,0 +1,17 @@
+# Never send local secrets or local data into the image
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.pyc
+.git/
+.gitignore
+.vscode/
+members/
+pending/
+*.zip
+run_local.bat
+fly_setup.ps1
+downloads/

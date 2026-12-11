@@ -1,0 +1,42 @@
+# fly.toml - JARC jarc-membership application
+# Change "app" to the name you chose (must be unique across all of Fly.io).
+app = "jarc-membership"
+primary_region = "iad"          # Dallas - closest region to Louisiana
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  # sandbox = PayPal test accounts; change to "live" when ready to take real payments
+  # mock does not access PayPal at all
+  PAYPAL_ENV = "mock"
+  MEMBERS_CSV = "/data/current_members.csv"
+  MEMBERS_DIR = "/data/members"
+  PENDING_DIR = "/data/pending"
+  # Secrets (set with "fly secrets set", never put them here):
+  #   SECRET_KEY, PAYPAL_CLIENT_ID, PAYPAL_CLIENT_SECRET
+
+# Persistent volume for the member list and the members/*.csv output files.
+# Create it once with: fly volumes create jarc_member_data --region dfw --size 1
+[mounts]
+  source = "jarc_member_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080          # must match the gunicorn --bind port in Dockerfile
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [[http_service.checks]]
+    grace_period = "10s"
+    interval = "30s"
+    method = "GET"
+    path = "/healthz"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

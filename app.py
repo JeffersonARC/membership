@@ -40,11 +40,23 @@ load_dotenv(BASE_DIR / ".env")
 MEMBERS_CSV = Path(os.environ.get("MEMBERS_CSV", BASE_DIR / "current_members.csv"))
 MEMBERS_DIR = Path(os.environ.get("MEMBERS_DIR", BASE_DIR / "members"))
 PENDING_DIR = Path(os.environ.get("PENDING_DIR", BASE_DIR / "pending"))
-for d in (MEMBERS_DIR, PENDING_DIR):
+for d in (MEMBERS_DIR, PENDING_DIR, MEMBERS_CSV.parent):
     d.mkdir(parents=True, exist_ok=True)
 
-app = Flask(__name__)
+# On a fresh Fly.io volume there is no member list yet: seed it once with the
+# copy bundled in the image. Upload the real list later (see FLY_DEPLOY.md);
+# it is never overwritten by a deploy.
+_bundled_csv = BASE_DIR / "current_members.csv"
+if not MEMBERS_CSV.exists() and _bundled_csv.exists() and _bundled_csv != MEMBERS_CSV:
+    import shutil
+    shutil.copyfile(_bundled_csv, MEMBERS_CSV)
+
+app = Flask("jarc-membership")
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
+if os.environ.get("FLY_APP_NAME"):           # running on Fly.io (always HTTPS)
+    if app.secret_key == "dev-only-change-me":
+        raise RuntimeError("SECRET_KEY is not set. Run: fly secrets set SECRET_KEY=<random>")
+    app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE="Lax")
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # for Fly.io etc.
 paypal = PayPalClient.from_env()
 
@@ -215,6 +227,12 @@ def inject_globals():
     return dict(interests=INTERESTS, license_classes=LICENSE_CLASSES, money=money,
                 max_family=MAX_FAMILY_MEMBERS, paypal_env=paypal.env, year=today().year,
                 today_str=today().strftime('%m/%d/%Y'))
+
+
+@app.get("/healthz")
+def healthz():
+    """Used by the Fly.io health check."""
+    return {"ok": True, "paypal_env": paypal.env, "members_loaded": len(load_members())}
 
 
 @app.get("/")
