@@ -113,7 +113,7 @@ a { color: #0b4f9c; }
   .grid .cell { grid-column: span 2 !important; }
   .interests { grid-template-columns: repeat(2, 1fr); }
   .interests .other { grid-column: span 2; }
-  .masthead .logo { width:60px; }
+  .masthead .logo { width:125px; }
 }
 @media print {
   body { background:#fff; font-size:12px; }

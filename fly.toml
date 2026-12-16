@@ -9,7 +9,7 @@ primary_region = "iad"          # Dallas - closest region to Louisiana
 [env]
   # sandbox = PayPal test accounts; change to "live" when ready to take real payments
   # mock does not access PayPal at all
-  PAYPAL_ENV = "mock"
+  PAYPAL_ENV = "sandbox"
   MEMBERS_CSV = "/data/current_members.csv"
   MEMBERS_DIR = "/data/members"
   PENDING_DIR = "/data/pending"
