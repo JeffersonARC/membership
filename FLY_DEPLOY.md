@@ -7,12 +7,13 @@ All commands are for **PowerShell**, run from the project folder (for example `C
 | File | Purpose |
 |---|---|
 | `Dockerfile` | Builds the image: Python 3.12, installs requirements, runs gunicorn on port 8080 |
-| `fly.toml` | Fly app config: app name, region `dfw`, port 8080, `/healthz` check, volume `member_data` mounted at `/data`, `PAYPAL_ENV=sandbox` |
+| `fly.toml` | Fly app config: app name, region `dfw`, port 8080, `/healthz` check, volume `jarc_data` mounted at `/data`, `PAYPAL_ENV=sandbox` |
 | `.dockerignore` | Keeps `.env`, `.venv`, local `members/` and `pending/` out of the image |
 | `requirements.txt` | Flask, requests, gunicorn |
 | `fly_setup.ps1` | One-time setup + first deploy (app, volume, secrets, deploy) |
 | `fly_upload_members.ps1` | Uploads/replaces the current member list on the server |
 | `fly_download_members.ps1` | Downloads the completed `members/*.csv` files to your PC |
+| `fly_refresh_pending.ps1` | Asks PayPal for the current status of every PENDING member CSV and updates it (runs `refresh_pending.py` on the server) |
 
 ## Where data lives on Fly
 
@@ -54,8 +55,8 @@ powershell -ExecutionPolicy Bypass -File .\fly_setup.ps1 -AppName jarc-membershi
 
 The script:
 1. Writes the app name into `fly.toml`.
-2. `fly apps create membership`
-3. `fly volumes create member_data --region dfw --size 1`
+2. `fly apps create jarc-membership`
+3. `fly volumes create jarc_data --region dfw --size 1`
 4. Generates a random `SECRET_KEY` and asks for the PayPal Client ID and Secret, then `fly secrets set` (staged).
 5. `fly deploy --ha=false` (one machine; a volume can attach to only one machine).
 
@@ -65,7 +66,7 @@ When it finishes, open `https://jarc-membership.fly.dev` and test a payment with
 
 ```powershell
 fly apps create jarc-membership
-fly volumes create member_data --region dfw --size 1 -a jarc-membership
+fly volumes create jarc_data --region dfw --size 1 -a jarc-membership
 fly secrets set --stage -a jarc-membership SECRET_KEY=<long-random-string> PAYPAL_CLIENT_ID=<id> PAYPAL_CLIENT_SECRET=<secret>
 fly deploy --ha=false
 ```
@@ -88,6 +89,21 @@ powershell -ExecutionPolicy Bypass -File .\fly_download_members.ps1 -AppName jar
 
 Files are saved to `downloads\<date_time>\members\`.
 
+## 5a. Refresh PENDING payments
+
+PayPal sometimes holds a payment for review (`paypal_capture_status,PENDING`). To update those files with PayPal's current status:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\fly_refresh_pending.ps1 -AppName jarc-membership           # update
+powershell -ExecutionPolicy Bypass -File .\fly_refresh_pending.ps1 -AppName jarc-membership -DryRun   # report only
+```
+
+For each changed file it updates `paypal_capture_status`, the reason, fee and net amount, adds
+`paypal_status_history` (for example `PENDING->COMPLETED 2026-12-19T15:02:11Z`) and
+`paypal_status_checked_at`, and updates the matching `pending/<order>.json`. Files recorded in a different
+PayPal mode (for example `mock` while the app is on `sandbox`) are skipped.
+Run `fly deploy` once after adding the script so it is on the server.
+
 ## 6. Going live with real payments
 
 1. In developer.paypal.com switch to the **Live** tab, create a Live app, copy its Client ID and Secret.
@@ -109,7 +125,7 @@ fly deploy
 |---|---|
 | App won't start, log says `SECRET_KEY is not set` or `PAYPAL_CLIENT_ID ... must be set` | `fly secrets list` - set the missing secret. `.env` is **not** used on Fly. |
 | "could not find a good candidate" / proxy can't reach machines | Machine is crashing or not listening on 8080. Run `fly logs`; `internal_port` in fly.toml must be 8080. |
-| Deploy error about volume / mounts | `fly volumes list` - volume `member_data` must exist in region `dfw`. |
+| Deploy error about volume / mounts | `fly volumes list` - volume `jarc_data` must exist in region `dfw`. |
 | Lookups find nobody | `https://<app>.fly.dev/healthz` shows `members_loaded`; re-upload the CSV (step 4). |
 | SSH/sftp commands hang | Machine auto-stopped; open the site once (the scripts do this) or `fly machine start`. |
 | See what's on the volume | `fly ssh console -C "ls -l /data /data/members"` |

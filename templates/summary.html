@@ -5,6 +5,10 @@
 {% block content %}
 <p class="thanks">Thank you, {{ r.first_name }}. Your {{ r.application_type|lower }} membership application and dues payment have been received.</p>
 
+{% if r.paypal_capture_status != 'COMPLETED' %}
+<p class="errors">PayPal reports this payment as <strong>{{ r.paypal_capture_status }}</strong>{% if r.paypal_capture_status_reason %} ({{ r.paypal_capture_status_reason }}){% endif %}.
+  Your application has been recorded; the club will confirm your membership once PayPal releases the payment.</p>
+{% endif %}
 <div class="no-print actions">
   <button type="button" class="btn" onclick="window.print()">Print this page</button>
   <a class="btn secondary" href="{{ url_for('application_form') }}">Start another application</a>

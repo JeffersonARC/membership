@@ -28,12 +28,12 @@ class PayPalClient:
         self.client_id = client_id
         self.client_secret = client_secret
         self.brand_name = brand_name
-        if env != "mock":
-            if env not in API_BASE:
-                raise PayPalError(f"Unknown PAYPAL_ENV {env!r}")
-            if not (client_id and client_secret):
-                raise PayPalError("PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET must be set "
-                                  "(or set PAYPAL_ENV=mock for local testing).")
+        # if env != "mock":
+        #     if env not in API_BASE:
+        #         raise PayPalError(f"Unknown PAYPAL_ENV {env!r}")
+        #     if not (client_id and client_secret):
+        #         raise PayPalError("PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET must be set "
+        #                           "(or set PAYPAL_ENV=mock for local testing).")
 
     @classmethod
     def from_env(cls) -> "PayPalClient":
@@ -130,7 +130,8 @@ class PayPalClient:
                 "paypal_order_id": order_id,
                 "paypal_order_status": "COMPLETED",
                 "paypal_capture_id": "MOCKCAP" + uuid.uuid4().hex[:10].upper(),
-                "paypal_capture_status": "COMPLETED",
+                "paypal_capture_status": os.environ.get("MOCK_CAPTURE_STATUS", "COMPLETED"),
+                "paypal_capture_status_reason": "",
                 "paypal_amount": expected_total,
                 "paypal_currency": "USD",
                 "paypal_fee": "",
@@ -144,15 +145,42 @@ class PayPalClient:
 
         r = requests.post(f"{self.base}/v2/checkout/orders/{order_id}/capture",
                           headers=self._headers(f"capture-{order_id}"), timeout=30)
+        if r.status_code == 422 and "ORDER_ALREADY_CAPTURED" in r.text:
+            # Captured by an earlier request (refresh / double click): read the order instead.
+            r = requests.get(f"{self.base}/v2/checkout/orders/{order_id}",
+                             headers=self._headers(), timeout=30)
         if r.status_code not in (200, 201):
             raise PayPalError(f"PayPal capture failed ({r.status_code}): {r.text}")
-        data = r.json()
+        return self._parse_order(r.json(), order_id, expected_total)
+
+    def get_capture(self, capture_id: str) -> dict:
+        """Current state of a captured payment (GET /v2/payments/captures/{id})."""
+        if self.env == "mock":
+            now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            status = os.environ.get("MOCK_REFRESH_STATUS", "COMPLETED")
+            return {"paypal_capture_status": status, "paypal_capture_status_reason": "",
+                    "paypal_fee": "", "paypal_net_amount": "", "paypal_capture_update_time": now}
+        r = requests.get(f"{self.base}/v2/payments/captures/{capture_id}",
+                         headers=self._headers(), timeout=30)
+        if r.status_code != 200:
+            raise PayPalError(f"Could not read capture {capture_id} ({r.status_code}): {r.text}")
+        cap = r.json()
+        srb = cap.get("seller_receivable_breakdown", {}) or {}
+        return {
+            "paypal_capture_status": cap.get("status", ""),
+            "paypal_capture_status_reason": (cap.get("status_details") or {}).get("reason", ""),
+            "paypal_fee": (srb.get("paypal_fee") or {}).get("value", ""),
+            "paypal_net_amount": (srb.get("net_amount") or {}).get("value", ""),
+            "paypal_capture_update_time": cap.get("update_time", ""),
+        }
+
+    def _parse_order(self, data: dict, order_id: str, expected_total: str) -> dict:
         payer = data.get("payer", {}) or {}
         name = payer.get("name", {}) or {}
         cap = {}
         try:
             cap = data["purchase_units"][0]["payments"]["captures"][0]
-        except (KeyError, IndexError):
+        except (KeyError, IndexError, TypeError):
             pass
         amt = cap.get("amount", {}) or {}
         srb = cap.get("seller_receivable_breakdown", {}) or {}
@@ -163,6 +191,8 @@ class PayPalClient:
             "paypal_order_status": data.get("status", ""),
             "paypal_capture_id": cap.get("id", ""),
             "paypal_capture_status": cap.get("status", ""),
+            # Why a capture is PENDING (e.g. PENDING_REVIEW, UNILATERAL, ECHECK)
+            "paypal_capture_status_reason": (cap.get("status_details") or {}).get("reason", ""),
             "paypal_amount": captured,
             "paypal_currency": amt.get("currency_code", ""),
             "paypal_fee": (srb.get("paypal_fee") or {}).get("value", ""),

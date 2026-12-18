@@ -51,7 +51,7 @@ if not MEMBERS_CSV.exists() and _bundled_csv.exists() and _bundled_csv != MEMBER
     import shutil
     shutil.copyfile(_bundled_csv, MEMBERS_CSV)
 
-app = Flask("jarc-membership")
+app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-only-change-me")
 if os.environ.get("FLY_APP_NAME"):           # running on Fly.io (always HTTPS)
     if app.secret_key == "dev-only-change-me":
@@ -96,6 +96,7 @@ FORM_FIELDS = [
     "family_member_names", *INTEREST_KEYS, "interest_other_text",
     "agree_bylaws", "signature", "date_signed",
 ]
+    
 CHECKBOX_FIELDS = set(INTEREST_KEYS) | {"do_not_share_contact", "agree_bylaws"}
 
 # Fields that must be filled in (callsign / license class are required unless Associate).
@@ -196,6 +197,11 @@ def member_filename(data: dict[str, str]) -> str:
     stem = re.sub(r"[^A-Za-z0-9_-]+", "", stem.replace(" ", "_")) or "member"
     return f"{stem}.csv"
 
+def write_csv_header_file(csv_header: str):
+    path = MEMBERS_DIR / "csv_header.csv"
+    with path.open("w",  encoding="utf-8") as f:
+        f.write(csv_header)
+        
 
 def write_member_file(record: dict[str, str]) -> Path:
     """Write the record as two-column CSV rows (key, value) - i.e. a Python dict on disk."""
@@ -310,22 +316,34 @@ def paypal_return():
             return redirect(url_for("summary"))
         abort(404)
     pending = json.loads(p.read_text())
-    if pending.get("status") == "completed":
+    if pending.get("status") in ("completed", "payment_pending"):
         session["summary_file"] = pending["output_file"]
         return redirect(url_for("summary"))
 
     try:
         confirmation = paypal.capture_order(order_id, pending["quote"]["total"])
     except PayPalError as e:
-        app.logger.error("PayPal capture failed: %s", e)
+        # No money was taken. Record why, so the pending file explains itself.
+        app.logger.error("PayPal capture failed for %s: %s", order_id, e)
+        pending.update(status="capture_failed", error=str(e)[:1000],
+                       failed_at=datetime.now().isoformat(timespec="seconds"))
+        p.write_text(json.dumps(pending, indent=2))
         return render_template("message.html", title="Payment not completed",
-                               message="PayPal did not complete the payment. "
-                                       "No membership record was saved. Please try again."), 502
-    if confirmation.get("paypal_capture_status") != "COMPLETED":
-        return render_template("message.html", title="Payment pending",
-                               message=f"PayPal reports the payment status as "
-                                       f"{confirmation.get('paypal_capture_status') or 'unknown'}. "
-                                       f"Reference {pending['reference']}."), 402
+                               message="PayPal did not complete the payment, so no money was "
+                                       "taken and no membership record was saved. Please try "
+                                       f"again. Reference {pending['reference']}."), 502
+
+    capture_status = confirmation.get("paypal_capture_status") or "UNKNOWN"
+    if capture_status not in ("COMPLETED", "PENDING"):
+        # DECLINED / FAILED: no money collected.
+        app.logger.error("PayPal capture %s for %s: %s", capture_status, order_id, confirmation)
+        pending.update(status="capture_" + capture_status.lower(), paypal=confirmation)
+        p.write_text(json.dumps(pending, indent=2))
+        return render_template("message.html", title="Payment not completed",
+                               message=f"PayPal reports the payment as {capture_status}. No "
+                                       f"membership record was saved. Reference {pending['reference']}."), 402
+    # COMPLETED, or PENDING (PayPal accepted it but is holding the funds, e.g. a review
+    # or eCheck). PENDING is still recorded in members/ with its status so the club can follow up.
 
     form, quote = pending["form"], pending["quote"]
     looked_up = lookup_member(form.get("callsign", ""))
@@ -345,7 +363,8 @@ def paypal_return():
     }
     write_member_file(record)
 
-    pending.update(status="completed", output_file=record["output_file"])
+    pending.update(status="completed" if capture_status == "COMPLETED" else "payment_pending",
+                   output_file=record["output_file"])
     p.write_text(json.dumps(pending, indent=2))
     session.pop("pending_order", None)
     session["summary_file"] = record["output_file"]
@@ -407,4 +426,6 @@ def mock_paypal():
 
 
 if __name__ == "__main__":
+    csv_header = ",".join(FORM_FIELDS)  # for the CSV file header row
+    write_csv_header_file(csv_header)
     app.run(debug=True)

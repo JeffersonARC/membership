@@ -9,4 +9,6 @@ try { Invoke-WebRequest "https://$AppName.fly.dev/healthz" -UseBasicParsing | Ou
 $dest = Join-Path "downloads" (Get-Date -Format "yyyy-MM-dd_HHmmss")
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
 fly ssh sftp get -R -a $AppName /data/pending (Join-Path $dest "pending")
-Write-Host "Member files saved to $dest\pending" -ForegroundColor Green
+Write-Host "Pending files saved to $dest\pending" -ForegroundColor Green
+fly ssh sftp get -R -a $AppName /data/members (Join-Path $dest "members")
+Write-Host "Member files saved to $dest\members" -ForegroundColor Green
